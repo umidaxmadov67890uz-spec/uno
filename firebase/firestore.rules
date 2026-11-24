@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember(gameId) {
+      return signedIn() && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.playerIds;
+    }
+
+    // --- Profil sozlamalari (avatar rangi va tema) uchun tekshiruvlar ---
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function validAvatarColor() {
+      return !('avatarColor' in changedKeys())
+        || request.resource.data.avatarColor in ['violet', 'blue', 'emerald', 'orange', 'pink', 'cyan', 'rose', 'indigo', 'teal', 'amber', 'purple', 'green'];
+    }
+    function validSettings() {
+      return !('settings' in changedKeys())
+        || (request.resource.data.settings is map
+          && request.resource.data.settings.keys().hasOnly(['themeMode', 'customTheme', 'favoriteCards'])
+          && (!('themeMode' in request.resource.data.settings) || request.resource.data.settings.themeMode in ['light', 'dark', 'system'])
+          && (!('favoriteCards' in request.resource.data.settings)
+              || (request.resource.data.settings.favoriteCards is list && request.resource.data.settings.favoriteCards.size() <= 10))
+          && (!('customTheme' in request.resource.data.settings)
+              || request.resource.data.settings.customTheme == null
+              || (request.resource.data.settings.customTheme is map && request.resource.data.settings.customTheme.size() <= 8)));
+    }
+
+    // Foydalanuvchi faqat o'z profilini ko'radi va faqat ko'rinish maydonlarini o'zgartiradi.
+    // Statistika (gamesWon, totalPoints ...) faqat server tomonidan yoziladi.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, delete: if false;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'username', 'photoURL', 'avatarColor', 'settings'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 2 && request.resource.data.displayName.size() <= 30
+        && request.resource.data.username is string && request.resource.data.username.size() >= 2 && request.resource.data.username.size() <= 30
+        && request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 500
+        && validAvatarColor()
+        && validSettings();
+    }
+
+    // Ochiq xonalar hammaga ko'rinadi, yopiq xonalar faqat a'zolarga. Yozish — faqat Cloud Functions.
+    match /games/{gameId} {
+      allow read: if signedIn() && (resource.data.visibility == 'public' || request.auth.uid in resource.data.playerIds);
+      allow write: if false;
+
+      // Har kim faqat O'Z qo'lini o'qiy oladi.
+      match /hands/{uid} {
+        allow read: if signedIn() && request.auth.uid == uid && isMember(gameId);
+        allow write: if false;
+      }
+      // Deste va barcha qo'llar — hech kimga ochiq emas (Admin SDK qoidalarni chetlab o'tadi).
+      match /secret/{doc} {
+        allow read, write: if false;
+      }
+    }
+
+    match /gameHistory/{id} {
+      allow read: if signedIn() && request.auth.uid in resource.data.playerIds;
+      allow write: if false;
+    }
+    match /roomCodes/{code} {
+      allow read, write: if false;
+    }
+    match /actions/{actionId} {
+      allow create: if request.auth != null
+                && request.resource.data.uid == request.auth.uid
+                && request.resource.data.status == 'pending';
+      allow read: if request.auth != null
+              && resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}
