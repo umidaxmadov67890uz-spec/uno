@@ -44,6 +44,9 @@ const GAME = {
   UNO_NOT_ALLOWED: 'UNO deyish uchun 1 ta karta qolishi kerak',
   NOTHING_TO_CATCH: "Ushlaydigan narsa yo'q",
   SERVER_ERROR: "Server xatosi. Birozdan keyin qayta urinib ko'ring",
+  RATE_LIMITED: "Juda ko'p so'rov yuborildi. Bir necha soniya kuting",
+  SERVER_MISCONFIGURED: "Server hali sozlanmagan (Vercel'da FIREBASE_SERVICE_ACCOUNT kerak)",
+  UNKNOWN_COMMAND: "Noma'lum buyruq",
 };
 
 /** Texnik xatoni foydalanuvchiga tushunarli matnga aylantiradi. */
@@ -53,8 +56,8 @@ export function friendlyError(e) {
   if (AUTH[code]) return AUTH[code];
   const gcode = e?.details?.code;
   if (gcode && GAME[gcode]) return GAME[gcode];
-  if (code === 'functions/unavailable' || code === 'unavailable') return "Firebase bilan aloqa o'rnatib bo'lmadi";
-  if (code === 'functions/unauthenticated') return 'Sessiya tugagan. Qayta kiring';
+  if (code === 'functions/unavailable' || code === 'unavailable') return "Server bilan aloqa o'rnatib bo'lmadi. Birozdan keyin qayta urinib ko'ring";
+  if (code === 'functions/unauthenticated' || code === 'unauthenticated') return 'Sessiya tugagan. Qayta kiring';
   if (code === 'functions/permission-denied' || code === 'permission-denied') return "Bu amal uchun ruxsat yo'q";
   if (code === 'functions/not-found') return 'Server funksiyasi topilmadi. Cloud Functions deploy qilinganini tekshiring';
   if (code === 'functions/internal' || code === 'functions/unknown') return "Server xatosi. Birozdan keyin qayta urinib ko'ring";

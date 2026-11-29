@@ -55,7 +55,17 @@ export function buildDeck(custom = []) {
   return deck; // 108 karta (+ yoqilgan maxsus kartalar)
 }
 
-export function shuffle(arr, rng = Math.random) {
+/**
+ * Kriptografik xavfsiz [0, 1) tasodifiy son (brauzer va Node 20+ da `globalThis.crypto`).
+ * Math.random o'rniga: deste aralashtirish oldindan aytib bo'ladigan bo'lmasligi uchun. Testlarda `rng` parametri bilan almashtiriladi.
+ */
+export function secureRandom() {
+  const b = new Uint32Array(2);
+  globalThis.crypto.getRandomValues(b);
+  return (b[0] * 2 ** 21 + (b[1] >>> 11)) / 2 ** 53;
+}
+
+export function shuffle(arr, rng = secureRandom) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -84,7 +94,7 @@ export function cardPoints(c) {
   return isWild(c) ? 50 : 20;
 }
 
-export function createGame(playerIds, { handSize = 7, rng = Math.random, challenge = true, custom = [] } = {}) {
+export function createGame(playerIds, { handSize = 7, rng = secureRandom, challenge = true, custom = [] } = {}) {
   if (playerIds.length < 2 || playerIds.length > 4) throw new GameError('BAD_PLAYERS', "O'yinchilar soni 2-4 bo'lishi kerak");
   const deck = shuffle(buildDeck(custom), rng);
   const hands = {};
@@ -217,7 +227,7 @@ export function playCard(state, uid, cardId, chosenColor, extra = {}) {
   if (isWild(card) && !COLORS.includes(chosenColor)) throw new GameError('COLOR_REQUIRED', 'Rang tanlang');
 
   const custom = isCustom(card);
-  const rng = extra.rng || Math.random;
+  const rng = extra.rng || secureRandom;
   let targetUid = null;
   if (custom) {
     // Barcha tekshiruvlar holatni o'zgartirishdan OLDIN bajariladi

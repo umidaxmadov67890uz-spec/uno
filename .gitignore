@@ -8,3 +8,5 @@ dist
 serviceAccount*.json
 *-firebase-adminsdk-*.json
 serviceAccountKey.json
+
+WORK_PROGRESS.md

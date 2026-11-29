@@ -70,3 +70,9 @@ test("settings: faqat ruxsat etilgan kalitlar va qiymatlar", async () => {
 test("statistika va avatarColor/settings bilan birga yashirincha o'zgartirib bo'lmaydi", async () => {
   await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { avatarColor: 'blue', gamesWon: 999 }));
 });
+
+test("'actions' navbati yopiq: hech kim yoza ham, o'qiy ham olmaydi (soxta buyruq va kvotani suiiste'mol qilish oldi olinadi)", async () => {
+  await assertFails(setDoc(doc(as('alice'), 'actions/a1'), { uid: 'alice', command: 'createRoom', status: 'pending' }));
+  await assertFails(getDoc(doc(as('alice'), 'actions/a1')));
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'actions/a2'), { uid: 'x', status: 'pending' }));
+});

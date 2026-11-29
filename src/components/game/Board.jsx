@@ -15,6 +15,7 @@ import { hintFromSnapshot, serverNow, syncClock } from '../../services/game/serv
 import { friendlyError } from '../../utils/errors';
 import { toast } from '../../store/uiStore';
 import { useCountdown } from '../../hooks/useCountdown';
+import { useTurnExpiry } from '../../hooks/useTurnExpiry';
 import { useIsCoarse, useIsMobile, useMedia } from '../../hooks/useMedia';
 
 const SEAT_POS = {
@@ -72,6 +73,8 @@ export default function Board({ game, hand, uid, onExit, onLeave }) {
   const paused = !!game.paused && !finished;
   const startLeft = useCountdown(game.startsAt && !finished ? game.startsAt : null);
   const starting = startLeft != null && startLeft > 0;
+  // Serverda doimiy taymer yo'q: muddat tugaganda mijozlar server'dan avtomatik harakatni so'raydi
+  useTurnExpiry({ gameId: game.gameId, deadline: game.turnDeadline, active: !finished && !paused });
   const left = useCountdown(finished || paused ? null : game.turnDeadline);
   const total = (game.settings?.turnTime ?? 0) * 1000;
   const remaining = paused ? game.pausedRemaining : left;
@@ -122,13 +125,21 @@ export default function Board({ game, hand, uid, onExit, onLeave }) {
       if (ownFlight.current === game.topCard.id) ownFlight.current = null; // o'zimiz allaqachon uchirgan (optimistik)
       else { const from = seatPoint(a.uid); if (from) fly({ card: game.topCard, from, to: dest, rotTo: (game.topCard.id % 9) - 4, fromScale: 0.55 }); }
     }
-    if (ev?.kind === 'steal') { const f = seatPoint(ev.from), t = seatPoint(ev.to); if (f && t) fly({ from: f, to: t, duration: 0.6 }); }
-    else if (ev?.kind === 'swap') {
+    if (ev?.kind === 'steal') {
+      // Men oluvchi bo'lsam, qo'limga KARTANING O'ZI uchib keladi (Hand.jsx) — alohida overlay uchirilmaydi (ikki karta bo'lib ko'rinmasligi uchun)
+      const f = seatPoint(ev.from), t = seatPoint(ev.to);
+      if (f && t && ev.to !== uid) fly({ from: f, to: t, duration: 0.6 });
+    } else if (ev?.kind === 'swap') {
       const f = seatPoint(ev.a), t = seatPoint(ev.b);
-      if (f && t) { fly({ from: f, to: t, duration: 0.6 }); fly({ from: t, to: f, duration: 0.6, delay: 0.1 }); }
+      if (f && t) {
+        if (ev.b !== uid) fly({ from: f, to: t, duration: 0.6 });
+        if (ev.a !== uid) fly({ from: t, to: f, duration: 0.6, delay: 0.1 });
+      }
     } else if (ev?.kind !== 'rotate' && src) {
-      // Karta olish: raqam oshgan har bir o'yinchiga (ko'pi bilan 4 ta karta uchiriladi)
+      // Karta olish: raqam oshgan har bir o'yinchiga (ko'pi bilan 4 ta karta uchiriladi).
+      // O'zimga: o'yin boshidagi tarqatishdan tashqari holatlarda overlay YO'Q — qo'ldagi haqiqiy karta deste joyidan o'zi uchib keladi.
       for (const pl of game.players) {
+        if (pl.uid === uid && a.type !== 'start') continue;
         const d = (game.counts?.[pl.uid] ?? 0) - (p.counts?.[pl.uid] ?? 0);
         const to = d > 0 ? seatPoint(pl.uid) : null;
         if (to) for (let i = 0; i < Math.min(d, 4); i++) fly({ from: src, to, delay: i * 0.12, rotFrom: 10, rotTo: -6 });
@@ -225,6 +236,21 @@ export default function Board({ game, hand, uid, onExit, onLeave }) {
   const catchTarget = game.unoPending && game.unoPending !== uid ? game.unoPending : null;
   const pile = tiny ? 50 : isMobile ? 58 : large ? 120 : 94;
   const seatSize = tiny ? 34 : isMobile ? 40 : large ? 60 : 52;
+
+  // Qo'lga yangi karta kelganda u qayerdan uchib kelishi: odatda deste; o'g'irlash/almashtirishda raqib o'rindig'i; rotate — null (eski usul)
+  const latest = useRef(game);
+  latest.current = game;
+  const arrivalOrigin = useCallback(() => {
+    const a = latest.current.lastAction;
+    const ev = a?.event;
+    const recent = !!a && serverNow() - a.at < 3500;
+    if (recent && ev?.kind === 'rotate') return null;
+    const other = recent && ev?.kind === 'steal' && ev.to === uid ? ev.from : recent && ev?.kind === 'swap' && (ev.a === uid || ev.b === uid) ? (ev.a === uid ? ev.b : ev.a) : null;
+    const sp = other ? seatPoint(other) : null;
+    if (sp) return { ...sp, w: 34 };
+    const dp = center(drawRef.current);
+    return dp ? { ...dp, w: pile } : null;
+  }, [seatPoint, uid, pile]);
   const status = finished ? "O'yin tugadi" : starting ? "O'yin boshlanmoqda…" : paused ? '⏸ PAUSED' : mustRespond ? 'Wild +4 ga javob bering!' : game.pendingChallenge ? `${nameOf(game.pendingChallenge.target)} javob bermoqda…` : pd ? `Discard Two: yana ${pd.left} tagacha karta` : myTurn ? (game.drewCard ? "Olingan kartani tashlang yoki o'tkazing" : '🟢 Sizning navbatingiz!') : `${nameOf(game.currentTurn)} navbati`;
   const isEnded = game.status === 'ended';
   const winner = players.find((p) => p.uid === game.winnerId);
@@ -316,7 +342,7 @@ export default function Board({ game, hand, uid, onExit, onLeave }) {
             <Button variant="uno" disabled={!canUno || busy} onClick={() => act({ type: 'uno' })} className="!px-6 !text-base">UNO!</Button>
           </div>
         </div>
-        <div ref={handWrap} className="mt-1"><Hand cards={hand} isMobile={isMobile} large={large} playable={playable} onDim={myTurn} hiddenIds={hidden} selectedId={selectedId} shakeId={shakeId} drawnId={drawnId} onPick={onPick} /></div>
+        <div ref={handWrap} className="mt-1"><Hand cards={hand} isMobile={isMobile} large={large} playable={playable} onDim={myTurn} hiddenIds={hidden} selectedId={selectedId} shakeId={shakeId} drawnId={drawnId} onPick={onPick} getOrigin={arrivalOrigin} /></div>
       </div>
 
       <FlightLayer flights={flights} onDone={(id) => setFlights((a) => a.filter((f) => f.id !== id))} />

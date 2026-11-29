@@ -2,6 +2,35 @@
 
 > Bu hujjat: (1) arxitektura xulosasi, (2) o'zgarishlar hisoboti, (3) Windows PowerShell'da yangilash tartibi.
 
+## 0. v3 — Kompyuterga bog'liqlik yo'q qilindi (bepul serverless backend)
+
+**Muammo:** backend ("Hakam", `functions/local-server.js`) sizning kompyuteringizda ishlardi; u o'chiq bo'lsa o'yin ishlamasdi.
+**Yechim ($0):** xuddi shu buyruqlar mantiqi (`functions/src/server/commands.js`) endi **Vercel Hobby** (bepul) serverless funksiyasida — `api/command.js`. Firebase Blaze/Cloud Functions/billing **kerak emas**.
+
+```
+Brauzer --HTTPS + Firebase ID token--> /api/command (Vercel) --Admin SDK--> Firestore (Spark, bepul)
+```
+
+- `actions` navbati (Firestore orqali) olib tashlandi; Security Rules'da `actions` endi butunlay yopiq.
+- Shaxs faqat tasdiqlangan ID token'dan olinadi; so'rovlar validatsiya qilinadi, tezlik cheklanadi (`functions/src/server/http.js`).
+- Navbat taymeri: serverda doimiy jarayon yo'q, shuning uchun muddat tugaganda o'yinchilarning mijozlari `expire` buyrug'ini yuboradi; server muddatni o'z soati bilan tekshiradi (`src/hooks/useTurnExpiry.js`).
+- Firestore yozuvlari kamaytirildi: har harakatda faqat qo'li o'zgargan o'yinchining qo'l hujjati yoziladi.
+- Deste aralashtirish `Math.random` o'rniga `crypto.getRandomValues` (`engine.js: secureRandom`).
+- Karta olish animatsiyasi: ikki marta ko'rinish (overlay uchuvchi karta + qo'lga tepadan tushish) tuzatildi — endi qo'ldagi haqiqiy karta deste joyidan uchib keladi.
+
+### Bir martalik sozlash (Vercel, bepul)
+1. Repo'ni Vercel'ga ulang (vercel.com -> Add New -> Project -> GitHub `uno`). Framework: Vite (avtomatik).
+2. Project -> Settings -> Environment Variables:
+   - `FIREBASE_SERVICE_ACCOUNT` = `serviceAccountKey.json` faylining **butun matni** (Production, Preview). Bu maxfiy qiymat: GitHub'ga qo'ymang.
+   - (ixtiyoriy) `ALLOWED_ORIGINS` = `https://my-uno-3e5ce.web.app,https://my-uno-3e5ce.firebaseapp.com`
+3. Redeploy. Tekshirish: sayt ochilib, login qilingach xona yaratilsa — backend ishlayapti.
+4. Sayt Firebase Hosting'da qolsa: `.env` ga `VITE_API_URL=https://<vercel-manzil>.vercel.app` qo'ying, `npm run build`, `firebase deploy --only hosting`.
+5. Qoidalar: `firebase deploy --only firestore:rules` (bepul).
+
+**Bepul limitlar:** Firestore Spark — 50 000 o'qish / 20 000 yozish / 20 000 o'chirish kuniga; Vercel Hobby — bepul, faqat shaxsiy/notijorat foydalanish, funksiya chaqiruvlari oyiga cheklangan (limit oshsa akkaunt vaqtincha to'xtatilishi mumkin, to'lov olinmaydi).
+
+> Quyidagi 1–3-bo'limlar v2 (lokal server) davriga tegishli; ularda `local-server.js` / "Hakam serveri" tilga olingan joylar **eskirgan** (yuqoridagi v3 bilan almashtirilgan).
+
 ## 1. Mavjud arxitektura (o'zgartirilmadi)
 
 | Qatlam | Qayerda | Vazifasi |
@@ -75,7 +104,7 @@ npm run build             # dist/ yangilanadi
 npm run build
 firebase deploy --only hosting
 ```
-Eslatma: o'yin faqat `local-server.js` ishlab turgan kompyuter yoqiq bo'lganda ishlaydi (avvalgidek).
+Eslatma: v3 dan boshlab o'yin kompyuteringizga bog'liq emas (yuqoridagi 0-bo'limga qarang).
 
 ## 4. Fon rasmlari
 

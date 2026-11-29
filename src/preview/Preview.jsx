@@ -23,7 +23,8 @@ function makeHand(n, withCustom) {
 
 export default function Preview() {
   const [patch, setPatch] = useState({});
-  useEffect(() => { window.__setGame = (p) => setPatch((x) => ({ ...x, ...p })); }, []);
+  const [handPatch, setHandPatch] = useState(null);
+  useEffect(() => { window.__setGame = (p) => setPatch((x) => ({ ...x, ...p })); window.__setHand = (cards) => setHandPatch(cards); }, []);
   const q = useMemo(() => new URLSearchParams(location.search), []);
   const view = q.get('view') || 'board';
   const n = Number(q.get('n') || 3);
@@ -57,7 +58,7 @@ export default function Preview() {
       {view === 'register' && <RegisterPage />}
       {view === 'dash' && <Dashboard />}
       {view === 'lobby' && <Lobby game={{ ...game, status: 'waiting' }} uid="me" onExit={exit} />}
-      {view === 'board' && <Board game={game} hand={makeHand(handN, custom)} uid="me" onExit={exit} onLeave={exit} />}
+      {view === 'board' && <Board game={game} hand={handPatch ?? makeHand(handN, custom)} uid="me" onExit={exit} onLeave={exit} />}
     </AuthContext.Provider>
   );
 }

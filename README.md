@@ -1,6 +1,6 @@
 # 🃏 UNO Online — Multiplayer UNO (React + Firebase)
 
-> **v2 yangilanishi:** arxitektura (lokal "Hakam" serveri), yangi imkoniyatlar, yangilash tartibi va Windows PowerShell buyruqlari uchun **[YANGILANISH.md](./YANGILANISH.md)** ga qarang. (Bu README'dagi Cloud Functions bo'limlari ixtiyoriy Blaze-variantga tegishli; amaldagi backend — `functions/local-server.js`.)
+> **v3 yangilanishi:** backend endi kompyuteringizga bog'liq emas — bepul serverless funksiya (`api/command.js`, Vercel). Joylashtirish, sozlash va limitlar uchun **[YANGILANISH.md](./YANGILANISH.md)** ning 0-bo'limiga qarang. (Bu README'dagi Cloud Functions bo'limlari ixtiyoriy Blaze-variantga tegishli va ishlatilmaydi; `firebase deploy` o'rniga `npm run deploy` ishlating — u faqat hosting va qoidalarni yuboradi, pullik xizmat talab qilmaydi.)
 
 
 Haqiqiy vaqt rejimida 2–4 kishi internet orqali o'ynaydigan UNO. Barcha o'yin qoidalari **serverda** (Cloud Functions) tekshiriladi; har bir o'yinchi faqat **o'z kartalarini** ko'ra oladi.

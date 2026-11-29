@@ -22,10 +22,21 @@ with sync_playwright() as p:
     pg.evaluate("""()=>{const now=Date.now(); window.__setGame({version:3, counts:{me:7,p1:5,p2:5}, drawPileCount:40, lastAction:{type:'draw',uid:'p2',value:null,color:null,target:null,event:null,at:now+1}})}""")
     pg.wait_for_timeout(150); n2=nflights(); ok("Malika 2 ta karta oldi -> 2 ta orqa tomon uchadi", n2==2, str(n2))
     pg.wait_for_timeout(1500)
-    # 3) men karta oldim (mening qo'lim tomon)
+    # 3) men BITTA karta oldim: alohida uchuvchi (overlay) karta YO'Q; qo'ldagi aynan bitta yangi karta deste joyidan o'z o'rniga uchib keladi
+    base_hand=[{"id":600+i,"color":["red","blue","green","yellow"][i%4],"value":str(i)} for i in range(7)]
+    pg.evaluate("(h)=>window.__setHand(h)", base_hand); pg.wait_for_timeout(1200)
+    items=lambda: pg.locator('[role=listitem]').count()
+    before=items()
     pg.evaluate("""()=>{const now=Date.now(); window.__setGame({version:4, counts:{me:8,p1:5,p2:5}, lastAction:{type:'draw',uid:'me',value:null,color:null,target:null,event:null,at:now+2}})}""")
-    pg.wait_for_timeout(150); ok("men karta oldim -> deste dan qo'lim tomon uchadi", nflights()==1)
-    pg.wait_for_timeout(1500)
+    pg.evaluate("(h)=>window.__setHand(h)", base_hand+[{"id":900,"color":"green","value":"7"}])
+    pg.wait_for_timeout(80)
+    ok("men 1 ta karta oldim -> overlay uchuvchi karta yo'q (ikki karta ko'rinmaydi)", nflights()==0, str(nflights()))
+    ok("qo'lda aynan 1 ta yangi karta paydo bo'ldi", items()==before+1, f"{before}->{items()}")
+    deck=pg.evaluate("""()=>{const r=document.querySelector('[aria-label="Karta olish"]').getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}}""")
+    newc=lambda: pg.evaluate("""()=>{const l=[...document.querySelectorAll('[role=listitem]')]; const r=l[l.length-1].getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}}""")
+    s=newc(); ok("yangi karta deste yaqinidan boshlandi", abs(s['y']-deck['y'])<160 and abs(s['x']-deck['x'])<200, f"{s} deck={deck}")
+    pg.wait_for_timeout(1200); e=newc(); ok("1.2s dan keyin karta qo'l joyiga yetdi", e['y']>s['y']+120, f"{s}->{e}")
+    pg.wait_for_timeout(300)
     # 4) e'lonlar
     def banner(ev, at, expect, extra=None):
         patch={"version":5+at,"lastAction":{"type":"play","uid":"p1","value":"x","color":None,"target":None,"event":ev,"at":10_000_000_000_000+at}}

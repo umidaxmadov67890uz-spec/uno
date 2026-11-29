@@ -1,4 +1,4 @@
-// Barcha buyruqlar mantiqi (local-server.js shu modulni ishlatadi).
+// Barcha buyruqlar mantiqi (api/command.js, ya'ni serverless HTTP funksiya shu modulni ishlatadi).
 // `db` va `FieldValue` tashqaridan beriladi (Admin SDK yoki test uchun xotiradagi soxta baza).
 import { randomInt } from 'node:crypto';
 import * as E from '../game/engine.js';
@@ -21,7 +21,7 @@ export function cleanSettings(raw = {}, base = DEFAULT_SETTINGS) {
   return out;
 }
 
-export function createCommands({ db, FieldValue, now = () => Date.now(), rng = Math.random }) {
+export function createCommands({ db, FieldValue, now = () => Date.now(), rng = E.secureRandom }) {
   const gameRef = (id) => db.doc(`games/${id}`);
   const secretRef = (id) => db.doc(`games/${id}/secret/engine`);
   const handRef = (id, uid) => db.doc(`games/${id}/hands/${uid}`);
@@ -40,8 +40,12 @@ export function createCommands({ db, FieldValue, now = () => Date.now(), rng = M
     };
   }
 
-  /** Yangi holatni yozadi: public hujjat, har bir o'yinchining yopiq qo'li, g'olib bo'lsa statistika. */
-  function commit(tx, gameId, g, state, { type, uid, card, color, resetTimer, startsAt, target }) {
+  /**
+   * Yangi holatni yozadi: public hujjat, o'yinchilarning yopiq qo'li, g'olib bo'lsa statistika.
+   * `prev` berilsa, faqat QO'LI O'ZGARGAN o'yinchilarning qo'l hujjati yoziladi (Firestore bepul kvotasini tejaydi
+   * va boshqa o'yinchilarning mijozlariga keraksiz yangilanish yuborilmaydi).
+   */
+  function commit(tx, gameId, g, state, { type, uid, card, color, resetTimer, startsAt, target, prev }) {
     const t = now();
     const { event, ...pub } = E.publicView(state);
     const players = (g.players || [])
@@ -74,7 +78,10 @@ export function createCommands({ db, FieldValue, now = () => Date.now(), rng = M
     }
 
     tx.set(secretRef(gameId), { json: JSON.stringify(state) });
-    for (const p of state.order) tx.set(handRef(gameId, p), { cards: state.hands[p] });
+    for (const p of state.order) {
+      if (prev && JSON.stringify(prev.hands?.[p]) === JSON.stringify(state.hands[p])) continue; // qo'l o'zgarmagan
+      tx.set(handRef(gameId, p), { cards: state.hands[p] });
+    }
 
     if (state.winner) {
       const points = E.scoreWinner(state);
@@ -124,11 +131,12 @@ export function createCommands({ db, FieldValue, now = () => Date.now(), rng = M
     }
     if (g.status !== 'playing') return;
     const ss = await tx.get(secretRef(gameId));
-    const state = E.removePlayer(JSON.parse(ss.data().json), uid);
+    const before = JSON.parse(ss.data().json);
+    const state = E.removePlayer(before, uid);
     tx.delete(handRef(gameId, uid));
     tx.set(db.doc(`users/${uid}`), { gamesPlayed: FieldValue.increment(1), gamesLost: FieldValue.increment(1) }, { merge: true });
     const newHost = g.hostId === uid ? playerIds[0] : g.hostId;
-    commit(tx, gameId, { ...g, ...base, hostId: newHost }, state, { type: kicked ? 'kick' : 'leave', uid, resetTimer: true });
+    commit(tx, gameId, { ...g, ...base, hostId: newHost }, state, { type: kicked ? 'kick' : 'leave', uid, resetTimer: true, prev: before });
   }
 
   async function hostOnly(tx, gameId, uid, needWaiting = true) {
@@ -154,6 +162,12 @@ export function createCommands({ db, FieldValue, now = () => Date.now(), rng = M
     switch (command) {
       case 'time':
         return { now: now() }; // mijoz soatini server soatiga moslash uchun
+
+      case 'expire':
+        // Navbat muddati tugaganda o'yinchilarning mijozlari shu buyruqni yuboradi (serverda doimiy taymer yo'q).
+        // Muddat server soati bo'yicha tekshiriladi: erta yuborilsa hech narsa o'zgarmaydi ({ fired: false }).
+        if (!payload.gameId) throw NOT_FOUND();
+        return { fired: await expireTurn(payload.gameId, { byUid: uid }) };
 
       case 'ensureProfile': {
         const ref = db.doc(`users/${uid}`);
@@ -400,7 +414,7 @@ export function createCommands({ db, FieldValue, now = () => Date.now(), rng = M
           }
           commit(tx, d.gameId, g, next, {
             type: d.type === 'respond' ? (d.challenge ? 'challenge' : 'accept') : d.type,
-            uid, card, color: d.color ?? d.lockColor, target: d.targetUid, resetTimer: reset,
+            uid, card, color: d.color ?? d.lockColor, target: d.targetUid, resetTimer: reset, prev: state,
           });
         });
         return { ok: true };
@@ -412,19 +426,28 @@ export function createCommands({ db, FieldValue, now = () => Date.now(), rng = M
   }
 
   /**
-   * Navbat vaqti SERVER tomonidan nazorat qilinadi: muddat o'tgan bo'lsa avtomatik harakat bajariladi.
+   * Navbat vaqti SERVER soati bo'yicha nazorat qilinadi: muddat o'tgan bo'lsa avtomatik harakat bajariladi.
    * Brauzer soatiga ishonilmaydi. Pauzadagi o'yinlarga tegilmaydi.
+   * `byUid` berilsa, so'rovchi shu o'yinning a'zosi bo'lishi shart (begonalar o'yinga aralasha olmaydi).
+   * Hech qachon muddatidan oldin ishlamaydi va ikki marta ishlamaydi (muddat tranzaksiya ichida tekshiriladi).
    */
-  async function expireTurn(gameId) {
+  async function expireTurn(gameId, { byUid } = {}) {
     let fired = false;
     await db.runTransaction(async (tx) => {
-      const [gs, ss] = await Promise.all([tx.get(gameRef(gameId)), tx.get(secretRef(gameId))]);
-      if (!gs.exists || !ss.exists) return;
+      fired = false; // tranzaksiya qayta urinsa (qarama-qarshilik), oldingi urinish natijasi qolib ketmasin
+      const gs = await tx.get(gameRef(gameId));
+      if (!gs.exists) {
+        if (byUid) throw NOT_FOUND();
+        return;
+      }
       const g = gs.data();
-      if (g.status !== 'playing' || g.paused || !g.turnDeadline || now() < g.turnDeadline) return;
+      if (byUid && !g.playerIds.includes(byUid)) throw new E.GameError('NOT_IN_GAME', "Siz bu o'yinda qatnashmayapsiz");
+      if (g.status !== 'playing' || g.paused || !g.turnDeadline || now() < g.turnDeadline) return; // maxfiy hujjat o'qilmaydi
+      const ss = await tx.get(secretRef(gameId));
+      if (!ss.exists) return;
       const state = JSON.parse(ss.data().json);
       const who = E.currentPlayer(state);
-      commit(tx, gameId, g, E.autoMove(state), { type: 'timeout', uid: who, resetTimer: true });
+      commit(tx, gameId, g, E.autoMove(state), { type: 'timeout', uid: who, resetTimer: true, prev: state });
       fired = true;
     });
     return fired;

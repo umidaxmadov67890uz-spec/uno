@@ -61,13 +61,10 @@ service cloud.firestore {
     match /roomCodes/{code} {
       allow read, write: if false;
     }
+    // Eski "actions" navbati (kompyuterdagi Hakam serveri) endi ishlatilmaydi: buyruqlar HTTPS backend orqali ketadi.
+    // Hech kim yoza yoki o'qiy olmaydi (bepul kvotani suiiste'mol qilishning oldi olinadi).
     match /actions/{actionId} {
-      allow create: if request.auth != null
-                && request.resource.data.uid == request.auth.uid
-                && request.resource.data.status == 'pending';
-      allow read: if request.auth != null
-              && resource.data.uid == request.auth.uid;
-      allow update, delete: if false;
+      allow read, write: if false;
     }
   }
 }
