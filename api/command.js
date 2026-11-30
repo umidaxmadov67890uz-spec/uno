@@ -28,9 +28,18 @@ function getHandler() {
 }
 
 export default async function handler(req, res) {
+  // Vercel req.body ni birinchi o'qishda parse qiladi va yaroqsiz JSON'da xato tashlaydi: bu sozlama xatosi emas, 400
+  let body;
+  try {
+    body = req.body;
+  } catch {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(400).json({ ok: false, code: 'INVALID_INPUT', error: "So'rov JSON emas" });
+  }
   let out;
   try {
-    out = await getHandler()({ method: req.method, headers: req.headers, body: req.body });
+    out = await getHandler()({ method: req.method, headers: req.headers, body });
   } catch (err) {
     console.error('[api] sozlash xatosi:', err?.message || err); // maxfiy kalit matni log'ga chiqmaydi
     // Init xatolari (sozlama/kalit formati) kalit QIYMATINI o'z ichiga olmaydi: tashxis uchun qisqartirib ko'rsatiladi
