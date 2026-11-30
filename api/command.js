@@ -33,8 +33,8 @@ export default async function handler(req, res) {
     out = await getHandler()({ method: req.method, headers: req.headers, body: req.body });
   } catch (err) {
     console.error('[api] sozlash xatosi:', err?.message || err); // maxfiy kalit matni log'ga chiqmaydi
-    // Faqat sozlama xabarlari (kalit qiymati emas, maydon nomlari) mijozga ko'rsatiladi: tashxis uchun
-    const detail = typeof err?.message === 'string' && err.message.startsWith('FIREBASE_SERVICE_ACCOUNT') ? err.message : undefined;
+    // Init xatolari (sozlama/kalit formati) kalit QIYMATINI o'z ichiga olmaydi: tashxis uchun qisqartirib ko'rsatiladi
+    const detail = typeof err?.message === 'string' ? err.message.slice(0, 200) : undefined;
     out = {
       status: 500,
       headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
