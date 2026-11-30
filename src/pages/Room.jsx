@@ -8,6 +8,7 @@ import Board from '../components/game/Board';
 import { leaveRoom } from '../services/game/api';
 import { toast } from '../store/uiStore';
 import { friendlyError } from '../utils/errors';
+import { roomView } from '../utils/roomView';
 
 export default function Room() {
   const { gameId } = useParams();
@@ -30,11 +31,14 @@ export default function Room() {
     nav('/', { replace: true });
   };
 
-  if (state === 'loading') return <Spinner label="Xonaga ulanilmoqda..." />;
-  if (state !== 'ready' || !inGame) {
+  const view = roomView(state, game, !!inGame);
+  if (view === 'loading') return <Spinner label="Xonaga ulanilmoqda..." />;
+  // Yopilgan xona (boshlanmagan lobbi ham) Board'ga berilmaydi: unda topCard yo'q. Yuqoridagi effekt bosh sahifaga yo'naltiradi.
+  if (view === 'closing') return <Spinner label="Xona yopilmoqda..." />;
+  if (view === 'unavailable') {
     const msg = state === 'missing' ? 'Bunday xona topilmadi' : state === 'denied' ? 'Bu xonaga kirish huquqingiz yo\'q' : state === 'error' ? "Firebase bilan aloqa muammosi" : "Siz bu xonada emassiz";
     return <div className="grid min-h-dvh place-items-center"><div className="space-y-3 text-center"><Empty icon="🚪" title={msg} /><Button onClick={() => nav('/')}>Bosh sahifa</Button></div></div>;
   }
-  if (game.status === 'waiting') return <Lobby game={game} uid={user.uid} onExit={() => nav('/', { replace: true })} />;
+  if (view === 'lobby') return <Lobby game={game} uid={user.uid} onExit={() => nav('/', { replace: true })} />;
   return <Board game={game} hand={hand} uid={user.uid} onExit={() => nav('/', { replace: true })} onLeave={leave} />;
 }
