@@ -33,10 +33,12 @@ export default async function handler(req, res) {
     out = await getHandler()({ method: req.method, headers: req.headers, body: req.body });
   } catch (err) {
     console.error('[api] sozlash xatosi:', err?.message || err); // maxfiy kalit matni log'ga chiqmaydi
+    // Faqat sozlama xabarlari (kalit qiymati emas, maydon nomlari) mijozga ko'rsatiladi: tashxis uchun
+    const detail = typeof err?.message === 'string' && err.message.startsWith('FIREBASE_SERVICE_ACCOUNT') ? err.message : undefined;
     out = {
       status: 500,
       headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      body: { ok: false, code: 'SERVER_MISCONFIGURED', error: "Server sozlanmagan: Vercel'da FIREBASE_SERVICE_ACCOUNT o'rnatilganini tekshiring" },
+      body: { ok: false, code: 'SERVER_MISCONFIGURED', error: "Server sozlanmagan: Vercel'da FIREBASE_SERVICE_ACCOUNT o'rnatilganini tekshiring", ...(detail ? { detail } : { detail: 'initialization failed' }) },
     };
   }
   for (const [k, v] of Object.entries(out.headers || {})) res.setHeader(k, v);
