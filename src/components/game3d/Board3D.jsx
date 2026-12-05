@@ -293,9 +293,7 @@ export default function Board3D({ game, hand, uid, onExit, onLeave, onPlayAgain,
       {/* Top HUD */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-3 sm:p-4">
         <div className="pointer-events-auto flex items-center gap-2">
-          <IconButton onClick={() => setConfirm('leave')} title="Chiqish">
-            <ArrowLeft className="h-5 w-5" />
-          </IconButton>
+          <IconButton icon={ArrowLeft} label="Chiqish" onClick={() => setConfirm('leave')} />
           <div className="rounded-xl bg-slate-900/80 backdrop-blur border border-white/10 px-3 py-1.5 text-xs text-slate-200 flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: COLOR_HEX[game.currentColor] || '#a855f7' }} />
             <span className="font-semibold">{COLOR_NAMES[game.currentColor] || 'Wild'}</span>
@@ -330,17 +328,15 @@ export default function Board3D({ game, hand, uid, onExit, onLeave, onPlayAgain,
           </button>
 
           {/* Avatar Constructor */}
-          <IconButton onClick={() => setAvatarOpen(true)} title="3D Avatar">
-            <UserCog className="h-4 w-4" />
-          </IconButton>
+          <IconButton icon={UserCog} label="3D Avatar" onClick={() => setAvatarOpen(true)} />
 
-          <IconButton onClick={() => setInfoOpen(true)} title="Xona ma'lumoti">
-            <Info className="h-4 w-4" />
-          </IconButton>
+          <IconButton icon={Info} label="Xona ma'lumoti" onClick={() => setInfoOpen(true)} />
 
           {isHost && !finished && (
             <>
               <IconButton
+                icon={paused ? Play : Pause}
+                label={paused ? 'Davom ettirish' : 'Pauza'}
                 onClick={async () => {
                   setCtlBusy(true);
                   try {
@@ -350,13 +346,8 @@ export default function Board3D({ game, hand, uid, onExit, onLeave, onPlayAgain,
                   finally { setCtlBusy(false); }
                 }}
                 disabled={ctlBusy}
-                title={paused ? 'Davom ettirish' : 'Pauza'}
-              >
-                {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-              </IconButton>
-              <IconButton onClick={() => setConfirm('end')} title="O'yinni tugatish">
-                <Flag className="h-4 w-4 text-rose-400" />
-              </IconButton>
+              />
+              <IconButton icon={Flag} label="O'yinni tugatish" className="text-rose-400" onClick={() => setConfirm('end')} />
             </>
           )}
         </div>
@@ -399,7 +390,9 @@ export default function Board3D({ game, hand, uid, onExit, onLeave, onPlayAgain,
       />
       <PlayerModal
         open={plan?.step === 'player'}
+        title="O'yinchini tanlang"
         players={others}
+        game={game}
         onClose={() => setPlan(null)}
         onPick={(targetUid) => {
           const c = plan.card;
@@ -409,9 +402,8 @@ export default function Board3D({ game, hand, uid, onExit, onLeave, onPlayAgain,
       />
       <ChallengeModal
         open={mustRespond}
-        challengerName={players.find((p) => p.uid === game.pendingChallenge?.by)?.name}
-        onAccept={() => send('challenge', { accept: true })}
-        onChallenge={() => send('challenge', { accept: false })}
+        by={players.find((p) => p.uid === game.pendingChallenge?.by)?.name}
+        onRespond={(challenge) => send('challenge', { accept: !challenge })}
         busy={busy}
       />
       <RoomInfo open={infoOpen} onClose={() => setInfoOpen(false)} game={game} />
