@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../services/firebase/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useRoom } from '../hooks/useRoom';
 import { Button, Empty, Spinner } from '../components/common/ui';
 import Lobby from '../components/lobby/Lobby';
-import Board from '../components/game/Board';
-import { leaveRoom } from '../services/game/api';
+import Board3D from '../components/game3d/Board3D';
+import { leaveRoom, startGame } from '../services/game/api';
+import { DEFAULT_AVATAR_3D } from '../constants/avatar3d';
 import { toast } from '../store/uiStore';
 import { friendlyError } from '../utils/errors';
 import { roomView } from '../utils/roomView';
@@ -40,5 +43,28 @@ export default function Room() {
     return <div className="grid min-h-dvh place-items-center"><div className="space-y-3 text-center"><Empty icon="🚪" title={msg} /><Button onClick={() => nav('/')}>Bosh sahifa</Button></div></div>;
   }
   if (view === 'lobby') return <Lobby game={game} uid={user.uid} onExit={() => nav('/', { replace: true })} />;
-  return <Board game={game} hand={hand} uid={user.uid} onExit={() => nav('/', { replace: true })} onLeave={leave} />;
+  return (
+    <Board3D
+      game={game}
+      hand={hand}
+      uid={user.uid}
+      onExit={() => nav('/', { replace: true })}
+      onLeave={leave}
+      onPlayAgain={async () => {
+        try { await startGame({ gameId }); } catch (e) { toast.error(friendlyError(e)); }
+      }}
+      onCloseRoom={async () => {
+        try { await leaveRoom({ gameId }); } catch (e) { toast.error(friendlyError(e)); }
+        nav('/', { replace: true });
+      }}
+      avatarConfig={(() => {
+        try { return JSON.parse(localStorage.getItem('uno_avatar_3d') || 'null') || DEFAULT_AVATAR_3D; } catch { return DEFAULT_AVATAR_3D; }
+      })()}
+      onSaveAvatar={async (cfg) => {
+        localStorage.setItem('uno_avatar_3d', JSON.stringify(cfg));
+        try { await updateDoc(doc(db, 'users', user.uid), { avatar3d: cfg }); } catch {}
+        toast.success('3D Avatar saqlandi!');
+      }}
+    />
+  );
 }
